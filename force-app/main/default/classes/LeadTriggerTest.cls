@@ -19,112 +19,227 @@
  *
  * See the Apex Language Reference for more information about Testing and Code Coverage.
  */
-@isTest
+@IsTest
 private class LeadTriggerTest {
 
     @TestSetup
-    static void dataSetup(){
-        //this method includes some test data for speed when testing later.
+    static void testDataSetup(){
+    //this method includes some test data for speed when testing later.
+    Account testAcct =          new Account (Name = 'Test Account');
+    insert testAcct;
 
-    // Initialize your leads as you did before...
-    Lead messyLead = new Lead(FirstName='Joe', LastName='Messy', Title='Software Engineer', Company='ABC Inc.', Email='1@abcinc.com');
-    Lead messierNoTitleLead = new Lead(FirstName='Bill', LastName='Messier', Title='', Company='ABC Inc.', Email='1.1@abcinc.com');
-    Lead cleanLead = new Lead(FirstName='Jane', LastName='Clean', Title='Head Travel Officer', Company='ABC Inc.', Email='2@abcinc.com');
-    Lead trickyMgrLead = new Lead(FirstName='Jeff', LastName='Tricky', Title='Head Manager', Company='ABC Inc.', Email='3@abcinc.com');
-    Lead asstLead = new Lead(FirstName='Walt', LastName='Asst', Title='jr.', Company='ABC Inc.', Email='4@abcinc.com');
+    Contact matchCon =          new Contact (FirstName = 'Sample',
+                                    LastName       = 'Clean Contact',
+                                    Email          = '1@abcinc.com',
+                                    AccountId      = testAcct.Id);
 
-    // THE ONE-LINER:
-    List<Lead> sampleLeads = new List<Lead>{ messyLead, messierNoTitleLead, cleanLead, trickyMgrLead, asstLead };
+    Contact dupeCon =           new Contact (FirstName = 'Dupe',
+                                    LastName       = 'Jane Lead',
+                                    Email          = '2@abcinc.com');
+
+    Contact olderCon =          new Contact (FirstName = 'Older',
+                                    LastName = 'Contact',
+                                    Email    = '2@abcinc.com');
+
+    insert new List<Contact>{matchCon, dupeCon, olderCon};
+
+    Lead messyLead =            new Lead(FirstName = 'Joe', 
+                                    LastName       = 'Messy', 
+                                    Title          = 'Software Engineer',
+                                    Company        = 'ABC Inc.',
+                                    Email          = '1@abcinc.com',
+                                    LeadSource     = 'Phone Inquiry',
+                                    Industry       = 'Technology');
+
+    Lead messierNoTitleLead =   new Lead(FirstName = 'Bill', 
+                                    LastName       = 'Messier', 
+                                    Title          = '',
+                                    Company        = 'ABC Inc.',
+                                    Email          = '',
+                                    LeadSource     = null);
+
+    Lead cleanLead =            new Lead(FirstName = 'Jane', 
+                                    LastName       = 'Clean', 
+                                    Title          = 'Head Travel Officer',
+                                    Company        = 'ABC Inc.',
+                                    Email          = '2@abcinc.com',
+                                    LeadSource     = 'Web',
+                                    Phone          = '2125551000',
+                                    Industry       = 'Technology');
+                                    
+
+    Lead trickyMgrLead =        new Lead(FirstName = 'Jeff', 
+                                    LastName       = 'Tricky', 
+                                    Title          = 'Head Manager',
+                                    Company        = 'ABC Inc.',
+                                    LeadSource     = 'Web',
+                                    Phone          = '2125551001',
+                                    Email          = '3@abcinc.com');
+
+    Lead asstLead =             new Lead(FirstName = 'Walt', 
+                                    LastName       = 'Asst', 
+                                    Title          = 'jr.',
+                                    Company        = 'ABC Inc.',
+                                    LeadSource     = 'Web',
+                                    Email          = '4@abcinc.com');
     
-    insert sampleLeads;
+    List<Lead> sampleLeads = new List<Lead>{ messyLead, messierNoTitleLead, cleanLead, trickyMgrLead, asstLead};    
+    insert sampleLeads;    
 }
-        
-       
-       /* 
-       List<Lead> sampleLeads = new List<Lead>();
-       lead messyLead = new Lead(FirstName ='Joe', 
-                                LastName ='Messy', 
-                                Title ='Software Engineer',
-                                Company = 'ABC Inc.',
-                                Email = '1@abcinc.com');
-
-        Lead messierNoTitleLead = new Lead(FirstName = 'Bill', 
-                                    LastName = 'Messier', 
-                                    Title = '',
-                                    Company = 'ABC Inc.',
-                                    Email = '1@abcinc.com');
-
-        Lead cleanLead = new Lead(FirstName = 'Jane', 
-                                LastName = 'Clean', 
-                                Title = 'Head Travel Officer',
-                                Company = 'ABC Inc.',
-                                Email = '2@abcinc.com');
-
-        Lead trickyMgrLead = new Lead(FirstName = 'Jeff', 
-                                LastName = 'Tricky', 
-                                Title = 'Head Manager',
-                                Company = 'ABC Inc.',
-                                Email = '3@abcinc.com');
-
-        Lead asstLead = new Lead(FirstName = 'Walt', 
-                                LastName = 'Asst', 
-                                Title = 'jr.',
-                                Company = 'ABC Inc.',
-                                Email = '4@abcinc.com');
-                                
-                                
-        sampleLeads.add(cleanLead);
-        sampleLeads.add(messyLead);
-        sampleLeads.add(messierNoTitleLead);
-        sampleLeads.add(trickyMgrLead);
-        sampleLeads.add(asstLead); 
-        
-        insert sampleLeads;*/
-
-
     
-    @isTest
-    static void testTitleNormalization(){        
+    @IsTest
+    static void testTitleNormalization(){            
+    
+        //re-query and map the results
+        Map<String, Lead> resultsMap = new Map<String, Lead>();
+        
+        For(Lead ld : [SELECT Id, LastName, Title FROM Lead]){
+            resultsMap.put(ld.LastName, ld);
+        }
 
-        test.startTest();        
-        LeadTriggerHandler.handleTitleNormalization();
-        test.stopTest();
-
-        //re-query then verify asserts
-        List<Lead> verifyLeads = [SELECT  Id, FirstName, LastName, Company, Title FROM Lead];
-
-        for(Lead lead : verifyLeads){
-            if(lead.LastName == 'Clean'){
-                System.assertEquals('Executive', lead.Title, 'The Lead is not an Executive');
-            } else if  (lead.LastName == 'Messy'){
-                System.assertEquals('Software Engineer', Lead.Title, 'The Lead Title should not be blank');
-                }                
-            else if (Lead.LastName == 'Messier') {
-                System.assertEquals('', '', 'The Lead has a blank Title' );
-            } 
+        //Define expectations
+        Map<String, String> expectedTitles = new Map<String, String>{
+            'Clean' => 'Executive',
+            'Messy' => 'Software Engineer',
+            'Messier' => null,
+            'Tricky' => 'Manager',
+            'Asst' => 'Assistant'
+        };
+        //Loop through assertions for scalability
+        for(String lastName : expectedTitles.keySet()){
+            Assert.areEqual(expectedTitles.get(lastName), resultsMap.get(lastName).Title, 
+            'Title mismatch for Lead: ' + lastName);
         }
     }
 
-    @isTest
+    @IsTest
     static void testLeadScoring(){
-        System.debug('See something');
-        System.assertEquals('see that', 'actual', 'Hello user');
+        // Define baseline scenarios.
+        Map<String, Lead> leadsMap = new Map<String, Lead>();
+        For (Lead lead : [SELECT Id, LastName, Lead_Score__c FROM Lead]){
+            leadsMap.put(lead.LastName, lead);
+        }
+        //Score results
+        Map<String, Integer> expectedScoresMap = new Map<String, Integer>{
+            'Messier' => 0,
+            'Asst'  => 3,
+            'Tricky' => 8,
+            'Messy' => 10,
+            'Clean' => 18
+        };
+        //Verify assertions
+        for (String lastName : expectedScoresMap.keySet()){            
+            Assert.areEqual(expectedScoresMap.get(lastName), leadsMap.get(lastName).Lead_Score__c, 'Score mismatch for lead: ' + lastName);
+        }
     }
 
-    @isTest
-    static void test_LeadAutoConvert_SingleMatch(){
-        System.debug('Say something');
-        System.assertEquals('see that', 'actual', 'Hello user');
+    @IsTest
+    static void testLeadAutoConvertSingleMatch(){
+        //insert fresh Account
+        Account brandNewAcct = new Account(Name = 'Brand New Test');
+        insert brandNewAcct;
+
+        //Add new contact
+        Contact brandNewContact = new Contact(
+            FirstName = 'Brand New',
+            LastName = 'Contact',
+            Email = 'brandnew@abcinc.com',
+            AccountId = brandNewAcct.Id
+        );
+        insert brandNewContact;
+
+        //insert new lead for cleanliness
+        Lead cleanLead = new Lead(
+            FirstName  = 'Jane', 
+            LastName   = 'Clean', 
+            Email      = 'brandnew@abcinc.com',
+            Company    = 'Brand New Test',
+            Status     = 'Qualified'
+        );
+
+        Test.startTest();
+        insert cleanLead;
+        Test.stopTest();
+
+        // Query the Lead
+        Lead singleMatch = [
+            SELECT Id, IsConverted, ConvertedAccountId, ConvertedContactId
+            FROM Lead
+            WHERE Id = :cleanLead.Id
+            LIMIT 1
+            ];
+
+        Assert.isTrue(singleMatch.IsConverted, 'Should have converted');
+        Assert.isNotNull(singleMatch.ConvertedAccountId, 'The lead should be linked to an Account');
+        Assert.isNotNull(singleMatch.ConvertedContactId, 'The lead should be linked to a Contact');
     }
- 
-    @isTest
-    static void test_LeadAutoConvert_DuplicateContacts(){
-        System.debug('Do something');
-        System.assertEquals('see that', 'actual', 'Hello user');
+    
+    @IsTest
+    static void testLeadAutoConvertDuplicateContacts(){
+        //add fresh test Account
+        Account duplicateTestAcct = new Account(Name = 'Duplicate Test Account');
+        insert duplicateTestAcct;
+
+        // Inserting two brand new contacts sharing the same unique email
+        Contact firstDupe = new Contact(
+            FirstName = 'First',
+            LastName  = 'Dupe',
+            Email     = 'double-dupe@test.com',
+            AccountId = duplicateTestAcct.Id
+        );
+
+        Contact secondDupe = new Contact(
+            FirstName = 'Second',
+            LastName  = 'Dupe',
+            Email     = 'double-dupe@test.com',
+            AccountId = duplicateTestAcct.Id
+        );
+        insert new List<Contact>{firstDupe, secondDupe};
+
+        Lead testLead = new Lead(
+            FirstName = 'Copy', 
+            LastName  = 'Kat', 
+            Email     = 'double-dupe@test.com',
+            Company   = 'Duplicate Test Account',
+            Status    = 'Qualified'
+        );
+        Test.startTest();
+        insert testLead;
+        Test.stopTest();
+
+        //query the lead;
+        Lead dupeLeadResults = [
+            SELECT IsConverted, ConvertedContactId
+            FROM Lead
+            WHERE Id = :testLead.Id
+            LIMIT 1
+        ];
+        //Verify results
+        Assert.isFalse(dupeLeadResults.IsConverted, 'The lead should NOT be converted when multiple duplicates exist');
+        Assert.isNull(dupeLeadResults.ConvertedContactId, 'The converted lead must be attached to a contact');
     }
 
-    @isTest
-    static void testLeadAutoConvert_NoMatch(){
-        System.assertEquals('see that', 'actual', 'Hello user');
+    @IsTest
+    static void testLeadAutoConvertNoMatch(){
+
+        //setup lead not in database, isolating for simplicity.
+        Lead loneLead = new Lead(FirstName = 'No',
+                                LastName = 'Match',
+                                Email = 'no@nothing.com',
+                                Company = 'Nothing Test');
+        
+        //start
+        test.startTest();
+        insert loneLead;
+        test.stopTest();
+                
+        //Verify
+        Lead leadResult = [SELECT Id, IsConverted, ConvertedContactId
+                            FROM Lead
+                            WHERE Id = :loneLead.Id
+                            ];
+        //assertions, lead should not be converted, there is no match
+        Assert.isFalse(leadResult.IsConverted, 'Lead should not be converted when there is no match found');
+        Assert.isNull(leadResult.ConvertedContactId, 'Converted Contact Id should be null');
     }
 }

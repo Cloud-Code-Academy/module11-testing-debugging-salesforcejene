@@ -32,21 +32,28 @@ public with sharing class LeadTriggerHandler {
 	 */
 	public static void handleTitleNormalization(List<Lead> leadsToNormalize) {
 		for (Lead ld : leadsToNormalize) {
-			if (ld.title == 'vp' || ld.title.contains('v.p.') || ld.title.contains('vice president')) {
-				ld.Title = 'Vice President';
-			} else if (
-				ld.title.contains('mgr') ||
-				ld.title.contains('manage') ||
-				ld.title.contains('head of department')
-			) {
-				ld.Title = 'Manager';
-			} else if (ld.title.contains('exec') || ld.title == 'chief' || ld.title.contains('head')) {
-				ld.Title = 'Executive';
-			} else if (ld.title.contains('assist') || ld.title.contains('deputy') || ld.title == 'jr') {
-				ld.Title = 'Assistant';
+			if(String.isBlank(ld.Title)){
+				continue;
 			}
-		}
+
+			String titleLowerCase = ld.Title.toLowerCase();
+
+			//Check for most specific first
+			if (titleLowerCase.contains('head of department') || titleLowerCase.contains('mgr') || titleLowerCase.contains('manage')){
+				ld.Title = 'Manager';
+			} else if (titleLowerCase.contains('vp') || titleLowerCase.contains('v.p.') || titleLowerCase.contains('vice president')){
+				ld.Title = 'Vice President';
+			} else if (titleLowerCase.contains('assist') || titleLowerCase.contains('deputy') || titleLowerCase.contains('jr')){				
+				ld.Title = 'Assistant';
+			} else if (titleLowerCase.contains('exec') || titleLowerCase.contains('chief') || titleLowerCase.contains('head')){	
+				ld.Title = 'Executive';
+			}
+		} 	
+		//future refactor:
+		//Map<String, String> keywordToTitleMap = new Map<String, String>{}
 	}
+
+	
 
 	/* 
 	 * Question 2
@@ -61,19 +68,19 @@ public with sharing class LeadTriggerHandler {
 	 */
 	public static void handleAutoLeadScoring(List<Lead> leadsToScore) {
 		for (Lead ld : leadsToScore) {
-			Integer score = 10;
+			Integer score = 0;
 
 			// Check and add points based on the specified conditions
-			if (ld.LeadSource == 'Website' && ld.Email != null) {
-				score = 3;
+			if (ld.LeadSource == 'Web' && String.isNotBlank(ld.Email)) {
+				score += 3;
 			}
 
-			if (ld.Phone != null) {
-				score = 5;
+			if (String.isNotBlank(ld.Phone)) {
+				score += 5;
 			}
 
 			if (ld.Industry == 'Technology') {
-				score = 10;
+				score += 10;
 			}
 
 			ld.Lead_Score__c = score; // Set the computed score back to the lead
@@ -104,35 +111,56 @@ public with sharing class LeadTriggerHandler {
 	 * - One of the errors is map related. Make sure you are using the correct contact map key
 	 */
 	public static void handleLeadAutoConvert(List<Lead> leads) {
-		// Step 1: Gather all lead emails
-        Map<Id,String> leadToEmailMap = new Map<Id,String>();
-		for (Lead lead : leads) {
-			leadToEmailMap.put(lead.Id, lead.Email);
+		//Step 1: Gather all lead emails
+		Map<String, Lead> leadsToConvertByEmailMap = new Map<String, Lead>();
+		for (Lead ld : leads){			
+			if (String.isNotBlank(ld.Email) && !ld.IsConverted){
+				leadsToConvertByEmailMap.put(ld.Email.toLowerCase(), ld);
+			}
 		}
+	
+		//Step 2 - Query existing Contacts and map them by email
+		Map<String, Contact> uniquExistingContactsByEmail = new Map<String, Contact>();
+		Set<String> duplicateEmails = new Set<String>(); 
 
-		// Step 2: Find matching contacts based on email
-		Map<String, Contact> emailToContactMap = new Map<String, Contact>();
-		for (Contact c : [SELECT Id, Email, AccountId FROM Contact WHERE Email IN :leadToEmailMap.values()]) {
-			if (!emailToContactMap.containsKey(c.Email)) {
-				emailToContactMap.put(c.Email, c);
+		for (Contact foundContact : [SELECT Id, Email, AccountId
+									FROM Contact
+									WHERE Email IN :leadsToConvertByEmailMap.keySet()
+									WITH USER_MODE
+									ORDER BY LastModifiedDate DESC
+									]) {
+
+			String email = foundContact.Email.toLowerCase();
+			if(duplicateEmails.contains(email)) {
+				continue;
+			}
+			if(!uniquExistingContactsByEmail.containsKey(email)){
+				uniquExistingContactsByEmail.put(email, foundContact);
 			} else {
 				// If we found another contact with the same email, we don't auto-convert.
 				// So we remove the email from the map.
-				emailToContactMap.remove(c.Email);
+				uniquExistingContactsByEmail.remove(email);
+				duplicateEmails.add(email);
 			}
 		}
 
 		// Step 3: Auto-convert leads
 		List<Database.LeadConvert> leadConverts = new List<Database.LeadConvert>();
-		LeadStatus convertStatus = [SELECT Id, MasterLabel FROM LeadStatus WHERE IsConverted = TRUE LIMIT 1];
-		for (Id leadId : leadToEmailMap.keySet()) {
-            String leadEmail = leadToEmailMap.get(leadId);
-			if (emailToContactMap.containsKey(leadEmail)) {
+		LeadStatus convertStatus = [
+							SELECT Id, MasterLabel 
+							FROM LeadStatus 
+							WHERE IsConverted = TRUE 
+							WITH USER_MODE LIMIT 1];
+
+		for (Lead ld : leads){
+			String leadEmail = (ld.email != null) ? ld.email.toLowerCase() : null; //safety gate here to prevent a null pointer exception 
+
+			if(uniquExistingContactsByEmail.containsKey(leadEmail)){
 				Database.LeadConvert lc = new Database.LeadConvert();
-				lc.setLeadId(leadId);
-				lc.setContactId(emailToContactMap.get(leadEmail).Id); // Use existing Contact Id
-				lc.setAccountId(emailToContactMap.get(leadEmail).AccountId); // Use existing Account Id
-				lc.setDoNotCreateOpportunity(true); // Assuming we don't want to create an opportunity
+				lc.setLeadId(ld.Id);
+				lc.setContactId(uniquExistingContactsByEmail.get(leadEmail).Id); // Use existing Contact Id
+				lc.setAccountId(uniquExistingContactsByEmail.get(leadEmail).AccountId); // Use existing Account Id
+				lc.setDoNotCreateOpportunity(true); // Don't add an opportunity 
 				lc.setConvertedStatus(convertStatus.MasterLabel); // Set the converted status
 				leadConverts.add(lc);
 			}
